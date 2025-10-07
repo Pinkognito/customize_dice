@@ -64,9 +64,16 @@ data class DiceRoll(
 @Serializable
 data class RoundResult(
     val points: Int,
-    val isOne: Boolean = false,
-    val isSnakeEyes: Boolean = false
-)
+    val lostByOne: Boolean = false,
+    val lostBySnakeEyes: Boolean = false
+) {
+    // Abwärtskompatibilität
+    @Deprecated("Use lostByOne instead", ReplaceWith("lostByOne"))
+    val isOne: Boolean get() = lostByOne
+
+    @Deprecated("Use lostBySnakeEyes instead", ReplaceWith("lostBySnakeEyes"))
+    val isSnakeEyes: Boolean get() = lostBySnakeEyes
+}
 
 data class Player(
     val id: Int,

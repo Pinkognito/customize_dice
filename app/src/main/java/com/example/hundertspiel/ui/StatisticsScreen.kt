@@ -19,21 +19,18 @@ import com.example.hundertspiel.presentation.GameStats
 @Composable
 fun StatisticsScreen(
     stats: GameStats,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    navigationHeader: @Composable RowScope.() -> Unit
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Statistiken") },
+                title = { },
+                actions = navigationHeader,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                actions = {
-                    TextButton(onClick = onClose) {
-                        Text("Schließen", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
             )
         }
     ) { padding ->

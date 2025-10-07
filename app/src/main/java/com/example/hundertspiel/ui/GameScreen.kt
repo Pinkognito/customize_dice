@@ -2,14 +2,14 @@ package com.example.hundertspiel.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hundertspiel.data.GameState
 import com.example.hundertspiel.data.Player
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,43 +28,29 @@ fun GameScreen(
     gameState: GameState,
     onDiceSelect: (Int) -> Unit,
     onStopRound: () -> Unit,
-    onEndGame: () -> Unit,
     onResetGame: () -> Unit,
     onShowStats: () -> Unit,
     onAddPlayer: () -> Unit,
     onRemovePlayer: () -> Unit,
     onPlayerClick: (Player) -> Unit,
     onUndoDice: () -> Unit = {},
+    onRedoDice: () -> Unit = {},
     onShowConfiguration: () -> Unit = {},
-    allowUndo: Boolean = true
+    onShowPlayerManagement: () -> Unit = {},
+    allowUndo: Boolean = true,
+    navigationHeader: @Composable RowScope.() -> Unit
 ) {
     val currentPlayer = gameState.currentPlayer
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Hundert Spiel") },
+                title = { },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
-                actions = {
-                    IconButton(onClick = onAddPlayer) {
-                        Icon(Icons.Default.Add, "Spieler hinzufügen", tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    TextButton(onClick = onShowStats) {
-                        Text("📊", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 20.sp)
-                    }
-                    TextButton(onClick = onShowConfiguration) {
-                        Text("⚙️", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 20.sp)
-                    }
-                    TextButton(onClick = onEndGame) {
-                        Text("Spiel beenden", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp)
-                    }
-                    TextButton(onClick = onResetGame) {
-                        Text("Neue Runde", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
+                actions = navigationHeader
             )
         }
     ) { padding ->
@@ -142,63 +129,85 @@ fun GameScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Würfelauswahl - alle sichtbar + Undo Button
+                // Würfelauswahl - alle sichtbar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        for (i in 1..6) {
-                            DiceButton(
-                                value = i,
-                                enabled = gameState.selectedDice.size < gameState.diceCount,
-                                onClick = { onDiceSelect(i) }
-                            )
-                        }
-                    }
-
-                    // Undo Button (klein und unauffällig) - nur wenn allowUndo aktiviert
-                    IconButton(
-                        onClick = onUndoDice,
-                        enabled = allowUndo && (gameState.selectedDice.isNotEmpty() || gameState.currentRoundDiceHistory.isNotEmpty()),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.ArrowBack,
-                            "Würfel zurück",
-                            tint = if (allowUndo && (gameState.selectedDice.isNotEmpty() || gameState.currentRoundDiceHistory.isNotEmpty()))
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                    for (i in 1..6) {
+                        DiceButton(
+                            value = i,
+                            enabled = gameState.selectedDice.size < gameState.diceCount,
+                            onClick = { onDiceSelect(i) }
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Würfel-History (unauffällig, klein)
+                // Würfel-History mit Trennungen und Punkteanzeige (horizontal scrollbar)
                 if (gameState.currentRoundDiceHistory.isNotEmpty()) {
-                    Row(
+                    val scrollState = rememberScrollState()
+                    val coroutineScope = rememberCoroutineScope()
+
+                    // Auto-Scroll zum Ende wenn neue Würfel hinzukommen
+                    LaunchedEffect(gameState.currentRoundDiceHistory.size) {
+                        coroutineScope.launch {
+                            scrollState.animateScrollTo(scrollState.maxValue)
+                        }
+                    }
+
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        )
                     ) {
-                        gameState.currentRoundDiceHistory.forEach { diceList ->
-                            Row(
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                diceList.forEach { diceValue ->
-                                    DiceDisplay(value = diceValue, size = 20.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(scrollState)
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            gameState.currentRoundDiceHistory.forEachIndexed { index, diceList ->
+                                // Würfel-Wurf
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        diceList.forEach { diceValue ->
+                                            DiceDisplay(value = diceValue, size = 22.dp)
+                                        }
+                                    }
+                                    // Punkte anzeigen
+                                    Text(
+                                        text = "${index + 1}. ${diceList.sum()}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+
+                                // Trennlinie zwischen Würfen (nicht nach dem letzten)
+                                if (index < gameState.currentRoundDiceHistory.size - 1) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(32.dp)
+                                            .padding(horizontal = 4.dp)
+                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                    )
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -233,22 +242,58 @@ fun GameScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Stop Button
-                Button(
-                    onClick = onStopRound,
-                    enabled = player.currentRoundScore > 0 && gameState.selectedDice.isEmpty(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary
-                    )
+                // Undo/Redo und Stop Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "STOP - Punkte sichern",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    // Undo Button
+                    if (allowUndo) {
+                        IconButton(
+                            onClick = onUndoDice,
+                            enabled = gameState.selectedDice.isNotEmpty() || gameState.currentRoundDiceHistory.isNotEmpty(),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Rückgängig",
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+
+                    // Redo Button
+                    if (allowUndo) {
+                        IconButton(
+                            onClick = onRedoDice,
+                            enabled = gameState.undoneRolls.isNotEmpty(),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowForward,
+                                contentDescription = "Wiederherstellen",
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+
+                    // Stop Button
+                    Button(
+                        onClick = onStopRound,
+                        enabled = player.currentRoundScore > 0 && gameState.selectedDice.isEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary
+                        )
+                    ) {
+                        Text(
+                            text = "STOP",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -296,22 +341,24 @@ fun DiceButton(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    val diceColor = getDiceColor(value)
+
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.size(50.dp),
         shape = CircleShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        border = BorderStroke(2.dp, diceColor.copy(alpha = if (enabled) 1f else 0.4f)),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (value == 1) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.surface
+            containerColor = diceColor.copy(alpha = if (enabled) 0.2f else 0.1f)
         )
     ) {
         Text(
             text = getDiceSymbol(value),
             fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            color = diceColor.copy(alpha = if (enabled) 1f else 0.4f)
         )
     }
 }
@@ -321,12 +368,14 @@ fun DiceDisplay(
     value: Int,
     size: Dp
 ) {
+    val diceColor = getDiceColor(value)
+    val textColor = if (value == 6) Color.Black else Color.White
+
     Box(
         modifier = Modifier
             .size(size)
             .background(
-                color = if (value == 1) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.primary,
+                color = diceColor,
                 shape = MaterialTheme.shapes.medium
             ),
         contentAlignment = Alignment.Center
@@ -335,8 +384,21 @@ fun DiceDisplay(
             text = getDiceSymbol(value),
             fontSize = (size.value * 0.6).sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = textColor
         )
+    }
+}
+
+@Composable
+fun getDiceColor(value: Int): Color {
+    return when (value) {
+        1 -> Color(0xFFE53935)  // Rot
+        2 -> Color(0xFF1E88E5)  // Blau
+        3 -> Color(0xFF43A047)  // Grün
+        4 -> Color(0xFFFB8C00)  // Orange
+        5 -> Color(0xFF8E24AA)  // Lila
+        6 -> Color(0xFFFFFFFF)  // Weiß
+        else -> MaterialTheme.colorScheme.primary
     }
 }
 

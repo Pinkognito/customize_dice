@@ -35,6 +35,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Alle Spieler für Verwaltung
+    val allPlayers: StateFlow<List<PlayerEntity>> = playerDao.getAllPlayers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         viewModelScope.launch {
             // Erst Konfiguration laden
@@ -191,6 +195,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(players = updatedPlayers)
             }
             saveCurrentSession()
+        }
+    }
+
+    fun deletePlayerFromDatabase(playerEntity: PlayerEntity) {
+        viewModelScope.launch {
+            // Entferne Spieler auch aus aktuellem Spiel falls vorhanden
+            _gameState.value.players.find { it.dbId == playerEntity.id }?.let { player ->
+                removePlayer(player)
+            }
+            // Lösche aus Datenbank
+            playerDao.deletePlayer(playerEntity)
         }
     }
 
@@ -491,6 +506,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             updatedState = updatedState.copy(
                 players = updatedPlayers,
                 currentRoundDiceHistory = state.currentRoundDiceHistory + listOf(dice),
+                undoneRolls = emptyList(),  // Redo-History löschen bei neuem Wurf
                 // Entferne angewendete NextRoll Modifier und füge neue hinzu
                 activeModifiers = newModifiers,
                 showMessage = showMessage,
@@ -579,7 +595,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _gameState.update { state ->
             // Wenn gerade Würfel ausgewählt werden
             if (state.selectedDice.isNotEmpty()) {
-                state.copy(selectedDice = state.selectedDice.dropLast(1))
+                state.copy(
+                    selectedDice = state.selectedDice.dropLast(1),
+                    undoneRolls = emptyList()  // Redo-History löschen bei neuer Aktion
+                )
             }
             // Wenn der letzte Wurf rückgängig gemacht werden soll
             else if (state.currentRoundDiceHistory.isNotEmpty()) {
@@ -600,7 +619,39 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
                 state.copy(
                     players = updatedPlayers,
-                    currentRoundDiceHistory = state.currentRoundDiceHistory.dropLast(1)
+                    currentRoundDiceHistory = state.currentRoundDiceHistory.dropLast(1),
+                    undoneRolls = state.undoneRolls + listOf(lastDiceRoll)  // Für Redo speichern
+                )
+            } else {
+                state
+            }
+        }
+    }
+
+    fun redoLastDice() {
+        _gameState.update { state ->
+            if (state.undoneRolls.isNotEmpty()) {
+                val rollToRedo = state.undoneRolls.last()
+                val pointsToAdd = rollToRedo.sum()
+
+                val updatedPlayers = state.players.map { player ->
+                    if (player.isActive) {
+                        // Füge den DiceRoll wieder hinzu
+                        val diceRoll = DiceRoll(
+                            dice = rollToRedo,
+                            playerName = player.name
+                        )
+                        player.allDiceRolls.add(diceRoll)
+                        player.copy(currentRoundScore = player.currentRoundScore + pointsToAdd)
+                    } else {
+                        player
+                    }
+                }
+
+                state.copy(
+                    players = updatedPlayers,
+                    currentRoundDiceHistory = state.currentRoundDiceHistory + listOf(rollToRedo),
+                    undoneRolls = state.undoneRolls.dropLast(1)
                 )
             } else {
                 state
@@ -911,6 +962,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         else -> 0
                     }
 
+                    // Berechne Würfelverteilung (1-6)
+                    val newDiceDistribution = mutableMapOf<Int, Int>()
+                    for (i in 1..6) {
+                        val oldCount = it.diceDistribution[i] ?: 0
+                        val newCount = player.allDiceRolls.count { roll -> roll.dice.contains(i) }
+                        newDiceDistribution[i] = oldCount + newCount
+                    }
+
+                    // Berechne Kombinationen
+                    val newCombinationCounts = it.combinationCounts.toMutableMap()
+                    player.allDiceRolls.forEach { roll ->
+                        val key = roll.dice.sorted().joinToString("-")
+                        newCombinationCounts[key] = (newCombinationCounts[key] ?: 0) + 1
+                    }
+
+                    // Sammle Stop-Scores und Runden
+                    val newStopScores = it.stopScores.toMutableList()
+                    val newStopRounds = it.stopRounds.toMutableList()
+                    player.roundHistory.forEachIndexed { index, result ->
+                        // Nur Runden wo Spieler gestoppt hat (Punkte > 0 und nicht durch 1 verloren)
+                        if (result.points > 0 && !result.lostByOne && !result.lostBySnakeEyes) {
+                            newStopScores.add(result.points)
+                            newStopRounds.add(index + 1) // 1-basiert
+                        }
+                    }
+
                     val updatedEntity = it.copy(
                         totalGamesPlayed = it.totalGamesPlayed + 1,
                         firstPlaceCount = it.firstPlaceCount + if (placement == 0) 1 else 0,
@@ -921,6 +998,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         totalOnesRolled = it.totalOnesRolled + player.allDiceRolls.count { roll -> roll.hasOne },
                         totalSnakeEyes = it.totalSnakeEyes + player.snakeEyesCount,
                         totalDiceEyes = it.totalDiceEyes + player.allDiceRolls.sumOf { roll -> roll.total },
+                        diceDistribution = newDiceDistribution,
+                        combinationCounts = newCombinationCounts,
+                        stopScores = newStopScores,
+                        stopRounds = newStopRounds,
                         lastPlayed = System.currentTimeMillis()
                     )
                     playerDao.updatePlayer(updatedEntity)

@@ -10,6 +10,7 @@ data class GameState(
     val winner: Player? = null,
     val completedPlayerIds: Set<Int> = emptySet(),  // IDs von Spielern die bereits 100+ Punkte erreicht haben
     val currentRoundDiceHistory: List<List<Int>> = emptyList(),  // Würfellisten der aktuellen Runde für Undo
+    val undoneRolls: List<List<Int>> = emptyList(),  // Rückgängig gemachte Würfe für Redo
     val rollHistory: List<RollHistoryEntry> = emptyList(),  // Vollständige History für vollständiges Undo
     val activeModifiers: List<ActiveModifier> = emptyList(),  // Aktive Effekte/Modifikatoren
     val modifiersAtRoundStart: List<ActiveModifier> = emptyList(),  // Modifiers zu Beginn der Runde (für Rollback)

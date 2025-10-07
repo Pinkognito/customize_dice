@@ -23,7 +23,8 @@ import com.example.hundertspiel.data.rules.DiceRule
 fun ConfigurationScreen(
     configuration: GameConfiguration,
     onConfigurationChange: (GameConfiguration) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    navigationHeader: @Composable RowScope.() -> Unit
 ) {
     var showRuleEditor by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<DiceRule?>(null) }
@@ -31,15 +32,11 @@ fun ConfigurationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Spielkonfiguration") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, "Zurück")
-                    }
-                },
+                title = { },
+                actions = navigationHeader,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         },
